@@ -1,12 +1,12 @@
-// Army Management: Draft-3, Persistent Active/Bench Roster, 3-of-a-Kind Auto-Merge & Combat Power
+// Army Management (v1.1): Draft-3, Persistent HP & Permadeath, Bench Roster, 3-of-a-Kind Full-HP Auto-Merge
 import { TROOP_BY_ID, computeUnitStats, getTroopsByStar } from "../data/troops.js";
 
 let nextInstanceId = 1;
 
 export class ArmyManager {
   constructor() {
-    this.active = []; // deployed units (<= current deployCap)
-    this.bench = [];  // reserve units
+    this.active = []; // deployed units (<= current deployCap), each has { instanceId, troopId, tier, currentHp, maxHp }
+    this.bench = [];  // reserve units (no passive healing between rounds)
   }
 
   reset() {
@@ -24,10 +24,13 @@ export class ArmyManager {
   }
 
   recruitTroop(troopId, deployCap) {
+    const stats = computeUnitStats(troopId, 1);
     const unit = {
       instanceId: `u_${nextInstanceId++}`,
       troopId,
       tier: 1,
+      maxHp: stats.maxHp,
+      currentHp: stats.maxHp,
     };
 
     if (this.active.length < deployCap) {
@@ -63,6 +66,8 @@ export class ArmyManager {
 
       for (const [, items] of groups) {
         if (items.length >= 3) {
+          // Prefer merging the most damaged copies first so healthy spares stay intact if >3 exist
+          items.sort((a, b) => a.u.currentHp / a.u.maxHp - b.u.currentHp / b.u.maxHp);
           const trio = items.slice(0, 3);
           const hadActive = trio.some((t) => t.loc === "active");
           const removeIds = new Set(trio.map((t) => t.u.instanceId));
@@ -70,10 +75,15 @@ export class ArmyManager {
           this.active = this.active.filter((u) => !removeIds.has(u.instanceId));
           this.bench = this.bench.filter((u) => !removeIds.has(u.instanceId));
 
+          const newTier = trio[0].u.tier + 1;
+          const stats = computeUnitStats(trio[0].u.troopId, newTier);
+          // v1.1 Rule: Newly forged ★★ / ★★★ Elite enters at 100% FULL HP!
           const upgraded = {
             instanceId: `u_${nextInstanceId++}`,
             troopId: trio[0].u.troopId,
-            tier: trio[0].u.tier + 1,
+            tier: newTier,
+            maxHp: stats.maxHp,
+            currentHp: stats.maxHp,
           };
 
           if (hadActive && this.active.length < deployCap) {
@@ -84,7 +94,6 @@ export class ArmyManager {
             this.bench.push(upgraded);
           }
 
-          const stats = computeUnitStats(upgraded.troopId, upgraded.tier);
           merges.push({
             troopId: upgraded.troopId,
             name: stats.name,
@@ -102,12 +111,45 @@ export class ArmyManager {
     return merges;
   }
 
+  // v1.1 Persistent HP + Permadeath: remove fallen deployed units, persist surviving units' remaining HP.
+  // Bench units keep their exact currentHp (no passive rest healing).
+  applyBattleResults(playerStates) {
+    const stateMap = new Map(playerStates.map((s) => [s.instanceId, s]));
+    const fallen = [];
+    const survived = [];
+
+    for (const u of this.active) {
+      const outcome = stateMap.get(u.instanceId);
+      if (!outcome || !outcome.alive || outcome.hp <= 0) {
+        const stats = computeUnitStats(u.troopId, u.tier);
+        fallen.push({
+          instanceId: u.instanceId,
+          troopId: u.troopId,
+          name: stats.name,
+          tierLabel: stats.tierLabel,
+          sprite: stats.sprite,
+        });
+      } else {
+        const nextHp = Math.max(1, Math.min(u.maxHp, Math.round(outcome.hp)));
+        survived.push({ ...u, currentHp: nextHp });
+      }
+    }
+
+    this.active = survived;
+    return {
+      fallen,
+      survivedCount: survived.length,
+    };
+  }
+
   fillActiveFromBench(deployCap) {
     while (this.active.length < deployCap && this.bench.length > 0) {
-      // Promote strongest bench unit automatically when a new round raises deployCap
-      this.bench.sort(
-        (a, b) => computeUnitStats(b.troopId, b.tier).cp - computeUnitStats(a.troopId, a.tier).cp
-      );
+      // Promote strongest (and healthier on tie) bench unit when deployCap increases or slots open up
+      this.bench.sort((a, b) => {
+        const cpDiff = computeUnitStats(b.troopId, b.tier).cp - computeUnitStats(a.troopId, a.tier).cp;
+        if (cpDiff !== 0) return cpDiff;
+        return b.currentHp / b.maxHp - a.currentHp / a.maxHp;
+      });
       this.active.push(this.bench.shift());
     }
   }
@@ -144,9 +186,9 @@ export class ArmyManager {
   autoDeployStrongest(deployCap) {
     const all = [...this.active, ...this.bench];
     all.sort((a, b) => {
-      const sa = computeUnitStats(a.troopId, a.tier);
-      const sb = computeUnitStats(b.troopId, b.tier);
-      return sb.cp - sa.cp;
+      const cpDiff = computeUnitStats(b.troopId, b.tier).cp - computeUnitStats(a.troopId, a.tier).cp;
+      if (cpDiff !== 0) return cpDiff;
+      return b.currentHp / b.maxHp - a.currentHp / a.maxHp;
     });
     this.active = all.slice(0, deployCap);
     this.bench = all.slice(deployCap);

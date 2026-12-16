@@ -1,6 +1,11 @@
-# CES Command: Pixel Legion (S2 CES Units 8 & 9 Revision Game)
+# CES Command: Pixel Legion v1.1 (S2 CES Units 8 & 9 Revision Game)
 
 A 16-bit medieval fantasy pixel-art auto-chess web game built for Hong Kong Secondary 2 (EMI) students revising **Citizenship, Economics and Society (Module 2.4 — Unit 8 & Unit 9)**.
+
+## What's New in v1.1
+- **Extended Question Timers (+17–20%)**: `1★ 24s` / `2★ 30s` / `3★ 35s` / `4★ 45s` / `5★ 54s`.
+- **Persistent HP & Permadeath Survival**: Troops no longer heal between rounds (including Bench reserves), and fallen troops are permanently lost. Surviving troops carry their remaining HP forward — making in-battle healers and **full-HP 3-of-a-kind merges** essential tactical tools!
+- **Reinforced Enemy Waves (+15–20%)**: All 20 enemy archetypes and early Rounds 1–3 have been buffed to create a gripping survival campaign.
 
 ## Features
 - **200 Curated CES Questions** strictly covering **Unit 8 (Economic Performance of Hong Kong)** and **Unit 9 (Economic Globalisation & Hong Kong)** across 1★–5★ difficulty and 4 question types:

@@ -2,11 +2,11 @@
 // Exact stats, ranges, combat power (CP) and abilities per approved Game Design Document.
 
 export const STAR_META = {
-  1: { label: "1★ Basic", color: "#94a3b8", bg: "#1e293b", timerSec: 20 },
-  2: { label: "2★ Corps", color: "#4ade80", bg: "#143524", timerSec: 25 },
-  3: { label: "3★ Arcane", color: "#60a5fa", bg: "#172554", timerSec: 30 },
-  4: { label: "4★ Heroic", color: "#c084fc", bg: "#3b1764", timerSec: 38 },
-  5: { label: "5★ Mythic", color: "#fbbf24", bg: "#451a03", timerSec: 45 },
+  1: { label: "1★ Basic", color: "#94a3b8", bg: "#1e293b", timerSec: 24 },
+  2: { label: "2★ Corps", color: "#4ade80", bg: "#143524", timerSec: 30 },
+  3: { label: "3★ Arcane", color: "#60a5fa", bg: "#172554", timerSec: 35 },
+  4: { label: "4★ Heroic", color: "#c084fc", bg: "#3b1764", timerSec: 45 },
+  5: { label: "5★ Mythic", color: "#fbbf24", bg: "#451a03", timerSec: 54 },
 };
 
 export const MERGE_TIERS = {

@@ -215,10 +215,10 @@ async function renderTitleScreen() {
   stageEl.innerHTML = `
     <section class="hero-banner">
       <div class="hero-inner">
-        <div class="hero-kicker">S2 CITIZENSHIP, ECONOMICS &amp; SOCIETY • UNITS 8 &amp; 9</div>
+        <div class="hero-kicker">S2 CITIZENSHIP, ECONOMICS &amp; SOCIETY • UNITS 8 &amp; 9 • v1.1</div>
         <h1 class="hero-title">CES COMMAND:<br />PIXEL LEGION</h1>
         <p class="hero-sub">
-          Answer timed CES questions across 1★–5★ difficulty to recruit 25 medieval fantasy troops, fuse 3-of-a-kind elites, and conquer 10 auto-chess battle rounds!
+          Answer timed CES questions across 1★–5★ difficulty to recruit 25 medieval fantasy troops, manage persistent battlefield HP, fuse full-HP elites, and conquer 10 auto-chess rounds!
         </p>
         <div class="hero-parade">
           ${paradeSprites.map((src) => `<img src="${src}" alt="Pixel unit" />`).join("")}
@@ -250,11 +250,11 @@ async function renderTitleScreen() {
         </div>
 
         <div class="rules-mini">
-          <strong class="pixel-font" style="font-size:9px;color:var(--gold)">HOW TO COMMAND:</strong>
+          <strong class="pixel-font" style="font-size:9px;color:var(--gold)">HOW TO COMMAND (v1.1 SURVIVAL RULES):</strong>
           <ul>
-            <li><strong>10 Rounds × 5 Questions</strong> — Pick 1★ (20s) to 5★ (45s) before every question.</li>
+            <li><strong>10 Rounds × 5 Questions</strong> — Pick 1★ (24s) to 5★ (54s) before every question.</li>
             <li>Correct answer → <strong>Pick 1 of 3 random troops</strong> from that star tier. Wrong/Timeout → No troop.</li>
-            <li>Troops heal to full HP every round. Collect <strong>3 identical units</strong> to auto-merge into <strong>★★ Elite</strong>!</li>
+            <li><strong>No between-round healing!</strong> Survivors keep remaining HP and fallen troops are <strong>lost permanently</strong>. Use healers in combat or <strong>merge 3 identical units</strong> to restore 100% HP!</li>
             <li>Start with <strong>3 Hearts ❤️❤️❤️</strong>. Lose a battle = -1 Heart. 0 Hearts = Game Over.</li>
           </ul>
         </div>
@@ -840,7 +840,7 @@ function renderDraftScreen(stars) {
       <div style="text-align:center;margin-bottom:14px">
         <span class="tag tag-gold" style="color:${meta.color}">${"★".repeat(stars)} RECRUITMENT DRAFT</span>
         <h2 class="pixel-font" style="font-size:15px;margin:10px 0 6px;color:#ffffff">CHOOSE 1 TROOP TO JOIN YOUR ARMY</h2>
-        <p style="margin:0;font-size:13px;color:var(--text-muted)">Collect 3 identical troops to automatically merge into a ★★ Elite unit!</p>
+        <p style="margin:0;font-size:13px;color:var(--text-muted)">Collect 3 identical troops to auto-merge into a FULL-HP ★★ Elite unit!</p>
       </div>
 
       <div class="draft-grid">
@@ -849,7 +849,7 @@ function renderDraftScreen(stars) {
             const ownedCount = state.army.getCountOf(t.id, 1);
             const mergeText =
               ownedCount === 2
-                ? "⚡ 2/3 OWNED — PICK TO MERGE INTO ★★ ELITE!"
+                ? "⚡ 2/3 OWNED — PICK TO MERGE INTO FULL-HP ★★ ELITE!"
                 : ownedCount === 1
                 ? "★ 1/3 OWNED (2 more to merge)"
                 : "";
@@ -889,7 +889,7 @@ function renderDraftScreen(stars) {
         audio.play("merge");
         for (const m of merges) {
           showToast(
-            `<img src="${m.sprite}" alt="" /><span>⚡ AUTO-MERGE! ${esc(m.name)} upgraded to ${m.tierLabel} (${m.cp} CP)!</span>`,
+            `<img src="${m.sprite}" alt="" /><span>⚡ AUTO-MERGE! ${esc(m.name)} upgraded to ${m.tierLabel} (FULL HP • ${m.cp} CP)!</span>`,
             4200
           );
         }
@@ -931,16 +931,23 @@ function renderPrepScreen() {
 
   const renderTile = (u, loc) => {
     const s = computeUnitStats(u.troopId, u.tier);
+    const curHp = typeof u.currentHp === "number" ? u.currentHp : s.maxHp;
+    const hpPct = Math.max(1, Math.min(100, Math.round((curHp / s.maxHp) * 100)));
+    const hpCls = hpPct <= 35 ? "low" : hpPct <= 65 ? "mid" : "";
     const isSel =
       (loc === "active" && state.prepSelectedActive === u.instanceId) ||
       (loc === "bench" && state.prepSelectedBench === u.instanceId);
     return `
-      <button type="button" class="unit-tile tier-${u.tier} ${isSel ? "selected" : ""}" data-loc="${loc}" data-uid="${u.instanceId}" title="${esc(s.abilityName)}: ${esc(s.abilityDesc)}">
+      <button type="button" class="unit-tile tier-${u.tier} ${hpPct < 50 ? "wounded" : ""} ${isSel ? "selected" : ""}" data-loc="${loc}" data-uid="${u.instanceId}" title="${esc(s.abilityName)}: ${esc(s.abilityDesc)}">
         <span class="unit-star-tag">${s.stars}★</span>
         ${u.tier >= 2 ? `<span class="unit-tier-tag">${s.tierLabel}</span>` : ""}
         <img src="${s.sprite}" alt="${esc(s.name)}" />
         <div class="unit-tile-name">${esc(s.name)}</div>
         <div class="unit-tile-cp">${s.cp} CP</div>
+        <div class="unit-hp-wrap">
+          <div class="unit-hp-track"><div class="unit-hp-fill ${hpCls}" style="width:${hpPct}%"></div></div>
+          <div class="unit-hp-text">${curHp}/${s.maxHp} HP</div>
+        </div>
       </button>
     `;
   };
@@ -953,7 +960,7 @@ function renderPrepScreen() {
             ROUND ${state.round} BATTLE PREPARATION — ${esc(roundCfg.name.toUpperCase())}
           </h2>
           <p style="margin:0;font-size:13px;color:var(--text-muted)">
-            All troops are healed to 100% HP! Tap a Deployed unit and a Bench unit to swap before marching.
+            v1.1 Survival: Troops do NOT heal between rounds &amp; fallen units are lost permanently! Tap to swap Active vs Bench.
           </p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -1108,6 +1115,7 @@ function renderBattleScreen() {
       if (eHpEl) eHpEl.style.width = `${h.enemyHpPct}%`;
     },
     onComplete: (res) => {
+      const battleLoss = state.army.applyBattleResults(res.playerStates || []);
       if (res.won) {
         state.roundsWon++;
       } else {
@@ -1117,6 +1125,23 @@ function renderBattleScreen() {
 
       const isCampaignOver = state.hearts <= 0 || state.round >= MAX_ROUNDS;
       const heartsIcons = "❤️".repeat(state.hearts) + "🖤".repeat(START_HEARTS - state.hearts);
+
+      let casualtyHtml = "";
+      if (battleLoss.fallen.length > 0) {
+        const fallenNames = battleLoss.fallen.map((f) => `${f.name}${f.tierLabel ? " " + f.tierLabel : ""}`).join(", ");
+        casualtyHtml = `
+          <div class="casualty-box">
+            <strong>☠ ${battleLoss.fallen.length} Troop${battleLoss.fallen.length > 1 ? "s" : ""} Lost Permanently:</strong><br />
+            ${esc(fallenNames)}
+          </div>
+        `;
+      } else if (res.playerTotal > 0) {
+        casualtyHtml = `
+          <div class="survivor-box">
+            <strong>✨ Zero Casualties!</strong> Survivors carry their remaining HP into the next round.
+          </div>
+        `;
+      }
 
       overlayEl.classList.remove("hidden");
       overlayEl.innerHTML = `
@@ -1129,6 +1154,7 @@ function renderBattleScreen() {
                 : `Your army fell! General loses 1 Heart (${heartsIcons}).`
             }
           </p>
+          ${casualtyHtml}
           ${
             res.mvp && res.mvp.dmgDealt > 0
               ? `<div style="font-size:12.5px;color:var(--gold);margin-bottom:14px">

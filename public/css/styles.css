@@ -975,6 +975,66 @@ canvas {
   margin-top: 4px;
 }
 
+.unit-hp-wrap {
+  width: 100%;
+  margin-top: 5px;
+}
+
+.unit-hp-track {
+  width: 100%;
+  height: 7px;
+  background: #090d16;
+  border: 1px solid #2b3c60;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.unit-hp-fill {
+  height: 100%;
+  background: #22c55e;
+}
+
+.unit-hp-fill.mid {
+  background: #eab308;
+}
+
+.unit-hp-fill.low {
+  background: #ef4444;
+}
+
+.unit-hp-text {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.unit-tile.wounded {
+  border-color: #b91c1c;
+}
+
+.casualty-box {
+  background: #2b1116;
+  border: 2px solid #991b1b;
+  border-radius: 4px;
+  padding: 8px 10px;
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  color: #fecaca;
+  line-height: 1.45;
+}
+
+.survivor-box {
+  background: #0d2b1d;
+  border: 2px solid #15803d;
+  border-radius: 4px;
+  padding: 8px 10px;
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  color: #bbf7d0;
+  line-height: 1.45;
+}
+
 .unit-tier-tag {
   position: absolute;
   top: 4px;

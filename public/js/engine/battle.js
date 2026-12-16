@@ -39,7 +39,11 @@ function buildActors(playerUnits, roundConfig) {
 
   // Sort player units by range ascending so frontline tanks stand furthest right (closest to enemy)
   const sortedPlayer = [...playerUnits]
-    .map((u) => ({ ...computeUnitStats(u.troopId, u.tier), instanceId: u.instanceId }))
+    .map((u) => ({
+      ...computeUnitStats(u.troopId, u.tier),
+      instanceId: u.instanceId,
+      startHp: typeof u.currentHp === "number" ? u.currentHp : undefined,
+    }))
     .sort((a, b) => a.range - b.range);
 
   sortedPlayer.forEach((u, idx) => {
@@ -67,8 +71,13 @@ function buildActors(playerUnits, roundConfig) {
 
 function makeActor(uid, team, spec, x, y) {
   const isBulwark = spec.abilityId === "bulwark";
+  const initialHp =
+    typeof spec.startHp === "number"
+      ? Math.max(1, Math.min(spec.maxHp, Math.round(spec.startHp)))
+      : spec.maxHp;
   return {
     uid,
+    instanceId: spec.instanceId || null,
     team,
     id: spec.id,
     name: spec.name,
@@ -82,7 +91,7 @@ function makeActor(uid, team, spec, x, y) {
     abilityId: spec.abilityId || null,
     tags: spec.tags || [],
     maxHp: spec.maxHp,
-    hp: spec.maxHp,
+    hp: initialHp,
     shield: isBulwark ? Math.round(120 * (spec.tier === 3 ? 2.6 : spec.tier === 2 ? 1.65 : 1)) : 0,
     baseDef: spec.def,
     baseAtk: spec.atk,
@@ -742,6 +751,12 @@ export class BattleController {
       enemyTotal: this.actors.filter((a) => a.team === "enemy").length,
       durationSec: Math.round(this.elapsed),
       mvp: mvp ? { name: mvp.name, tierLabel: mvp.tierLabel, dmgDealt: Math.round(mvp.dmgDealt) } : null,
+      playerStates: playerActors.map((a) => ({
+        instanceId: a.instanceId,
+        alive: a.alive && a.hp > 0,
+        hp: a.alive ? Math.max(1, Math.round(a.hp)) : 0,
+        maxHp: a.maxHp,
+      })),
     });
   }
 

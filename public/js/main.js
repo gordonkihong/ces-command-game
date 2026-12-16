@@ -5,6 +5,7 @@ import { GENERALS, GENERAL_BY_ID } from "./data/generals.js";
 import { DIFFICULTIES, DIFFICULTY_BY_ID } from "./data/difficulties.js";
 import {
   QuizBank,
+  QUESTION_COUNTS,
   QUESTION_TYPE_LABELS,
   getSpellingMeta,
   gradeAnswer,
@@ -251,7 +252,7 @@ async function renderTitleScreen() {
   stageEl.innerHTML = `
     <section class="hero-banner">
       <div class="hero-inner">
-        <div class="hero-kicker">S2 CITIZENSHIP, ECONOMICS &amp; SOCIETY • UNITS 8 &amp; 9 • VERSION 2.0</div>
+        <div class="hero-kicker">S2 CITIZENSHIP, ECONOMICS &amp; SOCIETY • UNITS 8 &amp; 9 • VERSION 2.1</div>
         <h1 class="hero-title">CES COMMAND:<br />PIXEL LEGION</h1>
         <p class="hero-sub">
           Choose 1 of 3 Legendary Generals, set your Campaign Difficulty (up to ×1.8 Score!), answer timed CES questions to recruit 40 medieval fantasy troops, and conquer 10 auto-chess rounds!
@@ -308,21 +309,21 @@ async function renderTitleScreen() {
           <div class="mode-group">
             <button type="button" class="mode-btn ${state.mode === "ranked" ? "selected" : ""}" data-mode="ranked">
               <strong>★ RANKED (U8+U9)</strong>
-              <span>200 Qs • Top 10 Eligible</span>
+              <span>${QUESTION_COUNTS.total} Qs • Top 10 Eligible</span>
             </button>
             <button type="button" class="mode-btn ${state.mode === "u8" ? "selected" : ""}" data-mode="u8">
               <strong>PRACTICE: UNIT 8</strong>
-              <span>100 Qs • HK Economy</span>
+              <span>${QUESTION_COUNTS.u8} Qs • HK Economy</span>
             </button>
             <button type="button" class="mode-btn ${state.mode === "u9" ? "selected" : ""}" data-mode="u9">
               <strong>PRACTICE: UNIT 9</strong>
-              <span>100 Qs • Globalisation</span>
+              <span>${QUESTION_COUNTS.u9} Qs • Globalisation</span>
             </button>
           </div>
         </div>
 
         <div class="rules-mini">
-          <strong class="pixel-font" style="font-size:9px;color:var(--gold)">v2.0 CAMPAIGN RULES:</strong>
+          <strong class="pixel-font" style="font-size:9px;color:var(--gold)">v2.1 CAMPAIGN RULES (${QUESTION_COUNTS.total} QUESTIONS):</strong>
           <ul>
             <li><strong>10 Rounds × 5 Questions</strong> — Pick 1★ (24s) to 5★ (54s); inspect your army HP anytime!</li>
             <li>Correct answer → <strong>Pick 1 of 3 random troops</strong> from 8 units per star tier (40 total).</li>
@@ -802,7 +803,9 @@ function renderQuestionScreen(timerSec) {
         <div id="q-timer-num" class="timer-num">${timerSec}s</div>
       </div>
 
-      <p class="quiz-prompt">${esc(parsed.stem).replace(/______/g, '<span style="color:var(--gold);border-bottom:3px solid var(--gold);padding:0 6px">______</span>')}</p>
+      <p class="quiz-prompt">${esc(parsed.stem)
+        .replace(/______/g, '<span style="color:var(--gold);border-bottom:3px solid var(--gold);padding:0 6px">______</span>')
+        .replace(/\b(INCORRECT|NOT|EXCEPT)\b/g, '<span style="color:#fca5a5;text-decoration:underline;font-weight:800">$1</span>')}</p>
       ${statementsHtml}
 
       <div id="quiz-interaction">${bodyHtml}</div>

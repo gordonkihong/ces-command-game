@@ -1,8 +1,13 @@
-# CES Command: Pixel Legion v2.0 (S2 CES Units 8 & 9 Revision Game)
+# CES Command: Pixel Legion v2.1 (S2 CES Units 8 & 9 Revision Game)
 
 A 16-bit medieval fantasy pixel-art auto-chess web game built for Hong Kong Secondary 2 (EMI) students revising **Citizenship, Economics and Society (Module 2.4 — Unit 8 & Unit 9)**.
 
-## What's New in v2.0
+## What's New in v2.1
+- **Expanded 500-Question Bank (2.5× larger!)**: 250 Unit 8 + 250 Unit 9 questions (`100` per star tier 1★–5★; `125` each of Spelling, MCQ, Fill-in-the-Blank, and Matching) featuring rich business scenarios, spot-the-mistake / `NOT` / `INCORRECT` reverse MCQs, and Hong Kong exam-style `(i)(ii)(iii)(iv)` compound questions.
+- **Concept Cooldown Engine**: Prevents drawing back-to-back variants of the same curriculum concept or answer keyword within the same round.
+- **Reverse-Question Highlighting & Live Dynamic Counts**: Highlights `NOT` / `INCORRECT` keywords in stems and dynamically displays exact bank counts (`500 Qs` / `250 Qs`).
+
+## Highlights from v2.0
 - **3 Playable Generals**: Choose **Warlord** (Melee/Tank/Siege buff + 15% Max-HP Battle Shields), **Grand Archmage** (Magic/Ranged buff + periodic Arcane Meteor), or **Shadow Master** (+15% Crit/Speed/Lifesteal + 1 free Draft Reroll per round + First-Strike Ambush).
 - **4 Campaign Difficulties with Score Multipliers**: **Easy (`×0.8`, 0.75× enemies, 4 Hearts, +25% post-battle HP recovery)**, **Normal (`×1.0`)**, **Hard (`×1.35`, 1.25× enemies)**, and **Hell (`×1.8`, 1.5× enemies, 2 Hearts)** — all competing on the Online Top 10 Leaderboard with General & Difficulty badges!
 - **40 Unique 16-bit Pixel Troops** (expanded from 5 → **8 troops per star tier**).

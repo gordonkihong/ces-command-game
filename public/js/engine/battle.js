@@ -1,6 +1,8 @@
-// Deterministic Horizontal 2D Auto-Chess Battle Engine + 16-bit Pixel VFX Canvas Renderer
+// Deterministic Horizontal 2D Auto-Chess Battle Engine (v2.0)
+// Supports 3 Playable Generals, 4 Difficulty Multipliers, Persistent HP, and all 40 Troop Abilities & VFX.
 import { computeUnitStats } from "../data/troops.js";
 import { ENEMIES, ROUNDS } from "../data/enemies.js";
+import { DIFFICULTY_BY_ID } from "../data/difficulties.js";
 
 export const ARENA_W = 960;
 export const ARENA_H = 380;
@@ -24,7 +26,6 @@ export function preloadImage(src) {
   return p;
 }
 
-// Seeded PRNG so 1x, 2x, and Skip Battle yield deterministic, fair combat outcomes
 function createRng(seed) {
   let s = seed >>> 0;
   return () => {
@@ -33,14 +34,13 @@ function createRng(seed) {
   };
 }
 
-function buildActors(playerUnits, roundConfig) {
+function buildActors(playerUnits, roundConfig, generalId, enemyMult) {
   const actors = [];
   let uid = 1;
 
-  // Sort player units by range ascending so frontline tanks stand furthest right (closest to enemy)
   const sortedPlayer = [...playerUnits]
     .map((u) => ({
-      ...computeUnitStats(u.troopId, u.tier),
+      ...computeUnitStats(u.troopId, u.tier, generalId),
       instanceId: u.instanceId,
       startHp: typeof u.currentHp === "number" ? u.currentHp : undefined,
     }))
@@ -51,11 +51,25 @@ function buildActors(playerUnits, roundConfig) {
     const row = idx % 3;
     const laneY = GROUND_TOP + 22 + row * 32 + (col % 2) * 8;
     const startX = Math.max(46, 250 - col * 52 - (u.range > 160 ? 40 : 0));
-    actors.push(makeActor(uid++, "player", u, startX, laneY));
+    actors.push(makeActor(uid++, "player", u, startX, laneY, generalId));
   });
 
   const sortedEnemy = roundConfig.wave
-    .map((id) => ({ ...ENEMIES[id], maxHp: ENEMIES[id].hp, tier: 1, tierLabel: "" }))
+    .map((id) => {
+      const base = ENEMIES[id];
+      const scaledHp = Math.max(20, Math.round(base.hp * enemyMult));
+      const scaledAtk = Math.max(6, Math.round(base.atk * enemyMult));
+      const scaledHeal = base.healAmt ? Math.max(10, Math.round(base.healAmt * enemyMult)) : 0;
+      return {
+        ...base,
+        hp: scaledHp,
+        maxHp: scaledHp,
+        atk: scaledAtk,
+        healAmt: scaledHeal,
+        tier: 1,
+        tierLabel: "",
+      };
+    })
     .sort((a, b) => a.range - b.range);
 
   sortedEnemy.forEach((e, idx) => {
@@ -63,18 +77,27 @@ function buildActors(playerUnits, roundConfig) {
     const row = idx % 3;
     const laneY = GROUND_TOP + 22 + row * 32 + (col % 2) * 8;
     const startX = Math.min(ARENA_W - 46, 710 + col * 52 + (e.range > 160 ? 40 : 0));
-    actors.push(makeActor(uid++, "enemy", e, startX, laneY));
+    actors.push(makeActor(uid++, "enemy", e, startX, laneY, null));
   });
 
   return actors;
 }
 
-function makeActor(uid, team, spec, x, y) {
-  const isBulwark = spec.abilityId === "bulwark";
+function makeActor(uid, team, spec, x, y, generalId) {
+  const tierMult = spec.tier === 3 ? 2.6 : spec.tier === 2 ? 1.65 : 1;
+  let startShield = 0;
+  if (spec.abilityId === "bulwark") startShield += Math.round(120 * tierMult);
+  if (spec.abilityId === "iron_guard") startShield += Math.round(50 * tierMult);
+  // Warlord General Signature: Iron Vanguard — every allied unit begins battle with 15% Max-HP Shield!
+  if (team === "player" && generalId === "warlord") {
+    startShield += Math.round(spec.maxHp * 0.15);
+  }
+
   const initialHp =
     typeof spec.startHp === "number"
       ? Math.max(1, Math.min(spec.maxHp, Math.round(spec.startHp)))
       : spec.maxHp;
+
   return {
     uid,
     instanceId: spec.instanceId || null,
@@ -92,7 +115,7 @@ function makeActor(uid, team, spec, x, y) {
     tags: spec.tags || [],
     maxHp: spec.maxHp,
     hp: initialHp,
-    shield: isBulwark ? Math.round(120 * (spec.tier === 3 ? 2.6 : spec.tier === 2 ? 1.65 : 1)) : 0,
+    shield: startShield,
     baseDef: spec.def,
     baseAtk: spec.atk,
     healAmt: spec.healAmt || 0,
@@ -129,11 +152,18 @@ function makeActor(uid, team, spec, x, y) {
 }
 
 export class BattleController {
-  constructor(canvas, playerUnits, roundNum, { onSfx, onComplete, onHudUpdate }) {
+  constructor(
+    canvas,
+    playerUnits,
+    roundNum,
+    { generalId = "warlord", difficultyId = "normal", onSfx, onComplete, onHudUpdate }
+  ) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.roundNum = roundNum;
     this.roundConfig = ROUNDS[roundNum - 1];
+    this.generalId = generalId;
+    this.difficulty = DIFFICULTY_BY_ID[difficultyId] || DIFFICULTY_BY_ID.normal;
     this.onSfx = onSfx || (() => {});
     this.onComplete = onComplete || (() => {});
     this.onHudUpdate = onHudUpdate || (() => {});
@@ -142,8 +172,9 @@ export class BattleController {
     this.running = false;
     this.finished = false;
     this.elapsed = 0;
+    this.meteorTimer = 4.5; // Grand Archmage first meteor lands at 4.5s, then every 7.0s
     this.rng = createRng(roundNum * 9973 + playerUnits.length * 131 + 42);
-    this.actors = buildActors(playerUnits, this.roundConfig);
+    this.actors = buildActors(playerUnits, this.roundConfig, this.generalId, this.difficulty.enemyMult);
     this.projectiles = [];
     this.effects = [];
     this.popups = [];
@@ -220,7 +251,6 @@ export class BattleController {
     if (!this.finished) {
       this.rafId = requestAnimationFrame((t) => this.loop(t));
     } else {
-      // Keep brief visual settle frames
       this.running = false;
     }
   }
@@ -230,11 +260,45 @@ export class BattleController {
     const hasBanner = aliveAllies.some((a) => a.abilityId === "royal_banner");
     const hasValkyrie = aliveAllies.some((a) => a.abilityId === "valkyrie_aura");
     const hasBulwark = aliveAllies.some((a) => a.abilityId === "bulwark");
+    const hasEmber = aliveAllies.some((a) => a.abilityId === "cinder_bolt");
+    const hasBehemoth = aliveAllies.some((a) => a.abilityId === "earthshaker");
     return {
-      atkMult: hasBanner ? 1.18 : 1.0,
+      atkMult: (hasBanner ? 1.18 : 1.0) * (hasEmber ? 1.1 : 1.0),
       spdMult: (hasBanner ? 1.12 : 1.0) * (hasValkyrie ? 1.15 : 1.0),
       aoeDR: hasBulwark ? 0.85 : 1.0,
+      defMult: hasBehemoth ? 1.2 : 1.0,
     };
+  }
+
+  triggerArchmageMeteor(enemyAlive) {
+    if (enemyAlive.length === 0) return;
+    // Pick densest enemy cluster
+    let bestTarget = enemyAlive[0];
+    let bestCount = -1;
+    for (const e of enemyAlive) {
+      const cnt = enemyAlive.filter((o) => Math.abs(o.x - e.x) <= 110).length;
+      if (cnt > bestCount) {
+        bestCount = cnt;
+        bestTarget = e;
+      }
+    }
+    const dmg = 120 + 45 * this.roundNum;
+    this.sfx("fire");
+    this.triggerShake(0.32, 8);
+    this.spawnBeam(bestTarget.x - 120, 0, bestTarget.x, bestTarget.y - 24, "#38bdf8");
+    this.spawnEffect("explosion", bestTarget.x, bestTarget.y - 24, "#38bdf8", 0.58, 110);
+    this.spawnPopup(bestTarget.x, bestTarget.y - 82, "ARCANE METEOR!", "#38bdf8", true);
+
+    for (const foe of enemyAlive) {
+      if (foe.alive && Math.abs(foe.x - bestTarget.x) <= 110) {
+        const effDef = Math.floor(foe.baseDef * 0.36);
+        const finalDmg = Math.max(20, Math.round(dmg - effDef));
+        this.applyDamage(null, foe, finalDmg, { isCrit: false });
+        if (!foe.tags.includes("immune_stun") && foe.alive) {
+          foe.stunTimer = Math.max(foe.stunTimer, 0.6);
+        }
+      }
+    }
   }
 
   stepSim(dt) {
@@ -249,12 +313,20 @@ export class BattleController {
       return;
     }
 
+    // Grand Archmage General Signature: Arcane Meteor every 7s
+    if (this.generalId === "archmage") {
+      this.meteorTimer -= dt;
+      if (this.meteorTimer <= 0) {
+        this.meteorTimer = 7.0;
+        this.triggerArchmageMeteor(enemyAlive);
+      }
+    }
+
     const auras = {
       player: this.getTeamAura("player"),
       enemy: this.getTeamAura("enemy"),
     };
 
-    // Update actors
     for (const a of this.actors) {
       if (!a.alive) {
         a.deathAnim = Math.min(1, a.deathAnim + dt * 2.4);
@@ -269,7 +341,6 @@ export class BattleController {
       if (a.defShredTimer > 0) a.defShredTimer = Math.max(0, a.defShredTimer - dt);
       if (a.atkDebuffTimer > 0) a.atkDebuffTimer = Math.max(0, a.atkDebuffTimer - dt);
 
-      // Burn DoT
       if (a.burnTimer > 0) {
         a.burnTimer = Math.max(0, a.burnTimer - dt);
         a.burnTickAcc += dt;
@@ -287,7 +358,6 @@ export class BattleController {
       const allies = a.team === "player" ? playerAlive : enemyAlive;
       if (enemies.length === 0) continue;
 
-      // Nearest enemy
       let nearest = enemies[0];
       let minDist = Math.abs(nearest.x - a.x);
       for (let i = 1; i < enemies.length; i++) {
@@ -298,16 +368,22 @@ export class BattleController {
         }
       }
 
-      const slowFactor = a.slowTimer > 0 ? 0.65 : 1.0;
+      const slowFactor = a.slowTimer > 0 ? 0.62 : 1.0;
       const aura = auras[a.team];
-      a.atkCooldown = Math.max(0, a.atkCooldown - dt * slowFactor * aura.spdMult);
+      // Viking Berserker Blood Fury attack speed scaling
+      let furySpd = 1.0;
+      if (a.abilityId === "blood_fury") {
+        const missingPct = 1 - Math.max(0, a.hp / a.maxHp);
+        furySpd = 1 + missingPct * 0.28;
+      }
+      a.atkCooldown = Math.max(0, a.atkCooldown - dt * slowFactor * aura.spdMult * furySpd);
 
-      // Healers stand near allies if injured ally exists within range
       const injuredAllies = allies
         .filter((al) => al.alive && al.hp < al.maxHp)
         .sort((x, y) => x.hp / x.maxHp - y.hp / y.maxHp);
 
-      if (a.tags.includes("healer") && injuredAllies.length > 0) {
+      // Pure healers prioritize healing (Chrono Enchanter attacks + heals every 3rd cast)
+      if (a.tags.includes("healer") && a.healAmt > 0 && injuredAllies.length > 0) {
         const targetAlly = injuredAllies[0];
         const distAlly = Math.abs(targetAlly.x - a.x);
         if (distAlly <= a.range) {
@@ -324,7 +400,6 @@ export class BattleController {
         a.facing = dir;
         a.x += dir * a.moveSpd * slowFactor * dt;
         a.walkPhase += dt * 10 * slowFactor;
-        // Gentle Y alignment toward target lane
         const dy = nearest.y - a.y;
         if (Math.abs(dy) > 14 && a.range < 100) {
           a.y += Math.sign(dy) * 18 * dt;
@@ -339,7 +414,6 @@ export class BattleController {
       }
     }
 
-    // Update projectiles
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
       p.t += dt / p.duration;
@@ -349,14 +423,12 @@ export class BattleController {
       }
     }
 
-    // Update effects
     for (let i = this.effects.length - 1; i >= 0; i--) {
       const e = this.effects[i];
       e.t += dt;
       if (e.t >= e.duration) this.effects.splice(i, 1);
     }
 
-    // Update floating popups
     for (let i = this.popups.length - 1; i >= 0; i--) {
       const pop = this.popups[i];
       pop.t += dt;
@@ -385,8 +457,9 @@ export class BattleController {
   performAttack(attacker, target, enemies, allies, aura) {
     attacker.hitCount++;
     attacker.lungeTimer = 0.22;
+    const tierMult = attacker.tier === 3 ? 2.2 : attacker.tier === 2 ? 1.5 : 1;
 
-    // Archangel special: periodic team heal & once-per-battle ally resurrection!
+    // Archangel special: periodic team heal & once-per-battle ally resurrection
     if (attacker.abilityId === "divine_grace") {
       if (!attacker.archangelReviveUsed) {
         const fallen = this.actors.find((al) => al.team === attacker.team && !al.alive && al.uid !== attacker.uid);
@@ -403,7 +476,7 @@ export class BattleController {
         }
       }
       if (attacker.hitCount % 3 === 0) {
-        const healAmt = Math.round(95 * (attacker.tier === 3 ? 2.2 : attacker.tier === 2 ? 1.5 : 1));
+        const healAmt = Math.round(95 * tierMult);
         for (const al of allies) {
           if (al.alive) {
             al.hp = Math.min(al.maxHp, al.hp + healAmt);
@@ -414,10 +487,46 @@ export class BattleController {
       }
     }
 
-    const baseAtk = attacker.baseAtk * aura.atkMult * (attacker.atkDebuffTimer > 0 ? 0.8 : 1.0);
+    let baseAtk = attacker.baseAtk * aura.atkMult * (attacker.atkDebuffTimer > 0 ? 0.8 : 1.0);
+
+    // Shadow Master First-Strike Ambush (+25% damage during first 3.5s)
+    if (attacker.team === "player" && this.generalId === "shadow" && this.elapsed <= 3.5) {
+      baseAtk *= 1.25;
+    }
+    // Viking Berserker Blood Fury (+45% ATK as HP drops)
+    if (attacker.abilityId === "blood_fury") {
+      const missingPct = 1 - Math.max(0, attacker.hp / attacker.maxHp);
+      baseAtk *= 1 + missingPct * 0.48;
+    }
+
     const isRangedAttack = attacker.range >= 120;
 
-    // Instant sky-lightning or melee vs projectile
+    // Astral Sage Starfall Nova (3 cosmic stars + shield lowest ally)
+    if (attacker.abilityId === "starfall_nova") {
+      this.sfx("magic");
+      const liveFoes = enemies.filter((e) => e.alive);
+      for (let k = 0; k < 3; k++) {
+        const foe = liveFoes[Math.floor(this.rng() * liveFoes.length)] || target;
+        if (!foe) break;
+        this.spawnBeam(foe.x - 40, 0, foe.x, foe.y - 24, "#fde047");
+        this.spawnEffect("nova", foe.x, foe.y - 24, "#818cf8", 0.45, 70);
+        for (const near of liveFoes) {
+          if (near.alive && Math.abs(near.x - foe.x) <= 70) {
+            this.resolveHit(attacker, near, baseAtk * 0.58, { isRanged: true, isAoE: true });
+          }
+        }
+      }
+      const lowestAlly = [...allies].filter((al) => al.alive).sort((x, y) => x.hp / x.maxHp - y.hp / y.maxHp)[0];
+      if (lowestAlly) {
+        const sh = Math.round(140 * tierMult);
+        lowestAlly.shield += sh;
+        this.spawnEffect("heal_ring", lowestAlly.x, lowestAlly.y - 24, "#38bdf8", 0.45, 28);
+        this.spawnPopup(lowestAlly.x, lowestAlly.y - 58, `+${sh} SHD`, "#38bdf8");
+      }
+      return;
+    }
+
+    // Lightning Mage Chain Bolt
     if (attacker.vfx === "lightning") {
       this.sfx("lightning");
       const chain = [target];
@@ -438,6 +547,7 @@ export class BattleController {
       return;
     }
 
+    // Dragon Breath
     if (attacker.vfx === "dragon_breath") {
       this.sfx("fire");
       this.triggerShake(0.25, 5);
@@ -451,11 +561,12 @@ export class BattleController {
       for (const foe of hitList) {
         this.resolveHit(attacker, foe, baseAtk, { isRanged: true, isAoE: true });
         foe.burnTimer = 3.0;
-        foe.burnDps = Math.round(25 * (attacker.tier === 3 ? 2.2 : attacker.tier === 2 ? 1.5 : 1));
+        foe.burnDps = Math.round(25 * tierMult);
       }
       return;
     }
 
+    // Celestial Beam
     if (attacker.vfx === "celestial_beam") {
       this.sfx("magic");
       this.spawnBeam(attacker.x + attacker.facing * 20, attacker.y - 38, target.x, target.y - 28, "#fef08a");
@@ -463,20 +574,56 @@ export class BattleController {
       return;
     }
 
+    // Gale Ranger Twin Volley (2 arrows at up to 2 targets)
+    if (attacker.abilityId === "twin_volley") {
+      this.sfx("bow");
+      const targets = [target];
+      const second = enemies.find((e) => e.alive && e.uid !== target.uid);
+      if (second) targets.push(second);
+      else targets.push(target);
+      targets.forEach((foe, idx) => {
+        const dur = Math.min(0.4, Math.max(0.16, Math.abs(foe.x - attacker.x) / 680));
+        this.projectiles.push({
+          style: "arrow",
+          x0: attacker.x + attacker.facing * 18,
+          y0: attacker.y - 34 + idx * 6,
+          x1: foe.x,
+          y1: foe.y - 26,
+          t: 0,
+          duration: dur,
+          arc: 32,
+          onImpact: () => {
+            if (foe.alive) {
+              this.spawnEffect("hit_spark", foe.x, foe.y - 26, "#38bdf8", 0.2, 16);
+              this.resolveHit(attacker, foe, baseAtk * 0.72, { isRanged: true });
+            }
+          },
+        });
+      });
+      return;
+    }
+
+    // Ranged Projectiles
     if (isRangedAttack) {
       const projStyle = attacker.vfx;
       const dist = Math.max(80, Math.abs(target.x - attacker.x));
       const dur = Math.min(0.45, Math.max(0.16, dist / 640));
-      this.sfx(projStyle === "cannonball" ? "cannon" : projStyle === "fireball" || projStyle === "phoenix_bolt" ? "fire" : projStyle === "ice_lance" ? "ice" : "bow");
+      this.sfx(
+        projStyle === "cannonball"
+          ? "cannon"
+          : projStyle === "fireball" || projStyle === "phoenix_bolt"
+          ? "fire"
+          : projStyle === "ice_lance"
+          ? "ice"
+          : "bow"
+      );
 
-      const tx = target.x;
-      const ty = target.y - 26;
       this.projectiles.push({
         style: projStyle,
         x0: attacker.x + attacker.facing * 18,
         y0: attacker.y - 32,
-        x1: tx,
-        y1: ty,
+        x1: target.x,
+        y1: target.y - 26,
         t: 0,
         duration: dur,
         arc: projStyle === "arrow" ? 42 : projStyle === "cannonball" ? 56 : projStyle === "stone" ? 30 : 8,
@@ -486,7 +633,55 @@ export class BattleController {
           const impactTarget = target.alive ? target : liveEnemies[0];
           if (!impactTarget) return;
 
-          if (attacker.abilityId === "ignite" || attacker.abilityId === "rebirth") {
+          if (attacker.abilityId === "skewering_bolt") {
+            // Siege Ballista pierces straight through up to 3 enemies!
+            const dir = attacker.facing;
+            const lineFoes = liveEnemies
+              .filter((e) => (e.x - impactTarget.x) * dir >= -12)
+              .sort((a, b) => Math.abs(a.x - impactTarget.x) - Math.abs(b.x - impactTarget.x))
+              .slice(0, 3);
+            this.spawnBeam(impactTarget.x - dir * 20, impactTarget.y - 26, impactTarget.x + dir * 130, impactTarget.y - 26, "#e2e8f0");
+            lineFoes.forEach((foe, idx) => {
+              this.resolveHit(attacker, foe, baseAtk * (idx === 0 ? 1.0 : 0.78), { isRanged: true, isAoE: idx > 0 });
+            });
+          } else if (attacker.abilityId === "time_warp") {
+            this.spawnEffect("frost", impactTarget.x, impactTarget.y - 24, "#38bdf8", 0.4, 34);
+            this.resolveHit(attacker, impactTarget, baseAtk, { isRanged: true });
+            if (attacker.hitCount % 3 === 0) {
+              this.spawnEffect("nova", impactTarget.x, impactTarget.y - 24, "#38bdf8", 0.5, 90);
+              for (const foe of liveEnemies) {
+                if (Math.abs(foe.x - impactTarget.x) <= 95) foe.slowTimer = 2.5;
+              }
+              const liveAllies = this.actors.filter((al) => al.alive && al.team === attacker.team);
+              const lowest = liveAllies.sort((x, y) => x.hp / x.maxHp - y.hp / y.maxHp)[0];
+              if (lowest) {
+                const heal = Math.round(70 * tierMult);
+                lowest.hp = Math.min(lowest.maxHp, lowest.hp + heal);
+                this.spawnEffect("heal_ring", lowest.x, lowest.y - 24, "#4ade80", 0.45, 24);
+                this.spawnPopup(lowest.x, lowest.y - 54, `+${heal}`, "#4ade80");
+              }
+              this.spawnPopup(impactTarget.x, impactTarget.y - 62, "TIME WARP!", "#38bdf8");
+            }
+          } else if (attacker.abilityId === "arcane_spark") {
+            this.spawnEffect("hit_spark", impactTarget.x, impactTarget.y - 26, "#38bdf8", 0.25, 36);
+            this.resolveHit(attacker, impactTarget, baseAtk, { isRanged: true });
+            for (const foe of liveEnemies) {
+              if (foe.uid !== impactTarget.uid && Math.abs(foe.x - impactTarget.x) <= 38) {
+                this.resolveHit(attacker, foe, baseAtk * 0.35, { isRanged: true, isAoE: true });
+              }
+            }
+          } else if (attacker.abilityId === "cinder_bolt") {
+            this.spawnEffect("explosion", impactTarget.x, impactTarget.y - 24, "#fb923c", 0.3, 36);
+            this.resolveHit(attacker, impactTarget, baseAtk, { isRanged: true });
+            impactTarget.burnTimer = 3.0;
+            impactTarget.burnDps = Math.round(8 * tierMult);
+          } else if (attacker.abilityId === "toxic_darts") {
+            this.spawnEffect("hit_spark", impactTarget.x, impactTarget.y - 26, "#4ade80", 0.25, 18);
+            this.resolveHit(attacker, impactTarget, baseAtk, { isRanged: true });
+            impactTarget.burnTimer = 3.0;
+            impactTarget.burnDps = Math.max(impactTarget.burnDps, Math.round(10 * tierMult));
+            impactTarget.slowTimer = Math.max(impactTarget.slowTimer, 1.8);
+          } else if (attacker.abilityId === "ignite" || attacker.abilityId === "rebirth") {
             const radius = attacker.abilityId === "rebirth" ? 72 : 68;
             this.spawnEffect("explosion", impactTarget.x, impactTarget.y - 24, "#f97316", 0.42, radius);
             for (const foe of liveEnemies) {
@@ -494,7 +689,7 @@ export class BattleController {
                 this.resolveHit(attacker, foe, baseAtk * (foe.uid === impactTarget.uid ? 1.0 : 0.72), { isRanged: true, isAoE: true });
                 if (attacker.abilityId === "ignite") {
                   foe.burnTimer = 3.0;
-                  foe.burnDps = Math.round(12 * (attacker.tier === 3 ? 2.4 : attacker.tier === 2 ? 1.6 : 1));
+                  foe.burnDps = Math.round(12 * tierMult);
                 }
               }
             }
@@ -547,12 +742,22 @@ export class BattleController {
 
     // MELEE ATTACKS
     this.sfx(attacker.vfx === "thunder_hammer" || attacker.vfx === "quake" ? "cannon" : "sword");
-    this.spawnEffect("slash", target.x - attacker.facing * 6, target.y - 28, attacker.vfx === "holy_slash" || attacker.vfx === "royal_wave" ? "#fde047" : attacker.vfx === "shadow_slash" ? "#c084fc" : "#e2e8f0", 0.24, 30, attacker.facing);
+    this.spawnEffect(
+      "slash",
+      target.x - attacker.facing * 6,
+      target.y - 28,
+      attacker.vfx === "holy_slash" || attacker.vfx === "royal_wave"
+        ? "#fde047"
+        : attacker.vfx === "shadow_slash"
+        ? "#c084fc"
+        : "#e2e8f0",
+      0.24,
+      30,
+      attacker.facing
+    );
 
     let dmg = baseAtk;
-    if (attacker.abilityId === "fierce_cleave" && attacker.hitCount % 3 === 0) {
-      dmg *= 1.35;
-    }
+    if (attacker.abilityId === "fierce_cleave" && attacker.hitCount % 3 === 0) dmg *= 1.35;
     if (attacker.abilityId === "vanguard_charge" && !attacker.firstStrikeDone) {
       attacker.firstStrikeDone = true;
       dmg *= 1.8;
@@ -561,9 +766,34 @@ export class BattleController {
       }
       this.spawnPopup(target.x, target.y - 62, "CHARGE!", "#fbbf24");
     }
+    if (attacker.abilityId === "wall_breaker") {
+      target.defShredTimer = 3.0;
+      if (!target.tags.includes("immune_stun")) {
+        target.x = Math.max(36, Math.min(ARENA_W - 36, target.x + attacker.facing * 14));
+      }
+    }
+    if (attacker.abilityId === "soul_harvest" && target.hp / target.maxHp <= 0.4) {
+      dmg *= 1.5;
+      this.spawnPopup(target.x, target.y - 64, "EXECUTE!", "#c084fc");
+    }
 
-    // Special AoE / Cleave / Pierce Melee
-    if (attacker.abilityId === "frontline_cleave") {
+    if (attacker.abilityId === "earthshaker") {
+      this.triggerShake(0.18, 4);
+      this.spawnEffect("nova", target.x, target.y - 16, "#f59e0b", 0.35, 95);
+      for (const foe of enemies) {
+        if (foe.alive && Math.abs(foe.x - target.x) <= 95) {
+          this.resolveHit(attacker, foe, dmg * (foe.uid === target.uid ? 1.0 : 0.72), { isRanged: false, isAoE: foe.uid !== target.uid });
+        }
+      }
+    } else if (attacker.abilityId === "eclipse_phantom" && attacker.hitCount % 3 === 0) {
+      this.spawnEffect("nova", target.x, target.y - 24, "#a855f7", 0.45, 110);
+      this.spawnPopup(target.x, target.y - 68, "ECLIPSE!", "#c084fc", true);
+      for (const foe of enemies) {
+        if (foe.alive && Math.abs(foe.x - target.x) <= 110) {
+          this.resolveHit(attacker, foe, dmg * 1.15, { isRanged: false, isAoE: foe.uid !== target.uid });
+        }
+      }
+    } else if (attacker.abilityId === "frontline_cleave") {
       this.resolveHit(attacker, target, dmg, { isRanged: false });
       for (const foe of enemies) {
         if (foe.alive && foe.uid !== target.uid && Math.abs(foe.x - target.x) <= 48) {
@@ -582,9 +812,7 @@ export class BattleController {
       for (const foe of enemies) {
         if (foe.alive && Math.abs(foe.x - target.x) <= 68) {
           this.resolveHit(attacker, foe, dmg * 1.15, { isRanged: false, isAoE: true });
-          if (!foe.tags.includes("immune_stun")) {
-            foe.stunTimer = Math.max(foe.stunTimer, 1.0);
-          }
+          if (!foe.tags.includes("immune_stun")) foe.stunTimer = Math.max(foe.stunTimer, 1.0);
         }
       }
       this.spawnPopup(target.x, target.y - 64, "QUAKE!", "#f59e0b");
@@ -600,7 +828,6 @@ export class BattleController {
       }
       this.spawnPopup(attacker.x, attacker.y - 72, "TEMPEST!", "#60a5fa");
     } else if (attacker.abilityId === "royal_banner") {
-      // Golden crescent wave cleaves nearby foes too
       this.resolveHit(attacker, target, dmg, { isRanged: false });
       for (const foe of enemies) {
         if (foe.alive && foe.uid !== target.uid && Math.abs(foe.x - target.x) <= 62) {
@@ -611,10 +838,9 @@ export class BattleController {
       this.resolveHit(attacker, target, dmg, { isRanged: false });
     }
 
-    // Paladin Sacred Aegis every 4th hit
     if (attacker.abilityId === "sacred_aegis" && attacker.hitCount % 4 === 0) {
       this.sfx("heal");
-      const heal = Math.round(85 * (attacker.tier === 3 ? 2.2 : attacker.tier === 2 ? 1.5 : 1));
+      const heal = Math.round(85 * tierMult);
       this.spawnEffect("heal_ring", attacker.x, attacker.y - 24, "#fde047", 0.5, 85);
       for (const al of allies) {
         if (al.alive && Math.abs(al.x - attacker.x) <= 95) {
@@ -630,22 +856,41 @@ export class BattleController {
   resolveHit(attacker, target, rawAtk, { isRanged = false, isAoE = false, forceMagic = false } = {}) {
     if (!target.alive) return;
 
+    // Evasion check (Phantom Blade & Eclipse Sovereign: 25% dodge!)
+    if ((target.abilityId === "mirage_strike" || target.abilityId === "eclipse_phantom") && this.rng() < 0.25) {
+      this.spawnPopup(target.x, target.y - 54, "DODGE!", "#c084fc");
+      if (target.abilityId === "mirage_strike" && attacker.alive && Math.abs(attacker.x - target.x) <= 70) {
+        this.applyDamage(target, attacker, Math.max(8, Math.round(target.baseAtk * 0.6)), { isCrit: false });
+      }
+      return;
+    }
+
     let effAtk = rawAtk;
-    // Spearman anti-charge bonus vs fast / cavalry
     if (attacker.abilityId === "anti_charge" && (target.tags.includes("fast") || target.tags.includes("cavalry"))) {
       effAtk *= 1.4;
     }
 
-    // Critical hits
     let isCrit = false;
-    const critChance = attacker.abilityId === "shadow_dash" ? 0.35 : attacker.abilityId === "eagle_eye" ? 0.25 : 0.05;
+    let critChance =
+      attacker.abilityId === "eclipse_phantom"
+        ? 0.45
+        : attacker.abilityId === "shadow_dash"
+        ? 0.35
+        : attacker.abilityId === "eagle_eye" || attacker.abilityId === "quick_ambush"
+        ? 0.25
+        : 0.05;
+    // Shadow Master Passive: +15% Crit Chance for all friendly troops
+    if (attacker.team === "player" && this.generalId === "shadow") {
+      critChance = Math.min(0.85, critChance + 0.15);
+    }
     if (this.rng() < critChance) {
       isCrit = true;
       effAtk *= 1.5;
     }
 
-    let effDef = target.baseDef + (target.defBuffTimer > 0 ? target.defBuffAmt : 0);
-    if (target.defShredTimer > 0) effDef *= 0.75;
+    const targetAura = this.getTeamAura(target.team);
+    let effDef = (target.baseDef + (target.defBuffTimer > 0 ? target.defBuffAmt : 0)) * targetAura.defMult;
+    if (target.defShredTimer > 0) effDef *= 0.78;
 
     const isMagic = forceMagic || attacker.dmgType === "magic";
     let defFactor = isMagic ? 0.36 : 0.6;
@@ -653,21 +898,23 @@ export class BattleController {
 
     let dmg = Math.max(4, Math.round(effAtk - Math.floor(effDef * defFactor)));
 
-    // Shield Wall 20% ranged DR
     if (isRanged && target.abilityId === "shield_wall") {
       dmg = Math.max(3, Math.round(dmg * 0.8));
     }
-    // Bulwark nearby AoE DR
     if (isAoE) {
-      const targetAura = this.getTeamAura(target.team);
       dmg = Math.max(3, Math.round(dmg * targetAura.aoeDR));
     }
 
     this.applyDamage(attacker, target, dmg, { isCrit });
 
-    // Shadow Assassin lifesteal
-    if (attacker.abilityId === "shadow_dash" && attacker.alive) {
-      const heal = Math.max(4, Math.round(dmg * 0.15));
+    // Lifesteal effects
+    let lsRatio = 0;
+    if (attacker.abilityId === "shadow_dash") lsRatio += 0.15;
+    if (attacker.abilityId === "soul_harvest") lsRatio += 0.2;
+    if (attacker.abilityId === "eclipse_phantom") lsRatio += 0.25;
+    if (isCrit && attacker.team === "player" && this.generalId === "shadow") lsRatio += 0.1;
+    if (lsRatio > 0 && attacker.alive) {
+      const heal = Math.max(3, Math.round(dmg * lsRatio));
       attacker.hp = Math.min(attacker.maxHp, attacker.hp + heal);
     }
   }
@@ -697,7 +944,6 @@ export class BattleController {
     }
 
     if (target.hp <= 0) {
-      // Phoenix Empress Rebirth from Ashes!
       if (target.abilityId === "rebirth" && !target.reviveUsed) {
         target.reviveUsed = true;
         target.hp = Math.round(target.maxHp * 0.65);
@@ -729,16 +975,18 @@ export class BattleController {
     } else if (playerAlive.length === 0) {
       won = false;
     } else {
-      // Time-limit tiebreaker by HP percentage remaining
-      const pPct = playerAlive.reduce((s, a) => s + a.hp, 0) / Math.max(1, this.actors.filter((a) => a.team === "player").reduce((s, a) => s + a.maxHp, 0));
-      const ePct = enemyAlive.reduce((s, a) => s + a.hp, 0) / Math.max(1, this.actors.filter((a) => a.team === "enemy").reduce((s, a) => s + a.maxHp, 0));
+      const pPct =
+        playerAlive.reduce((s, a) => s + a.hp, 0) /
+        Math.max(1, this.actors.filter((a) => a.team === "player").reduce((s, a) => s + a.maxHp, 0));
+      const ePct =
+        enemyAlive.reduce((s, a) => s + a.hp, 0) /
+        Math.max(1, this.actors.filter((a) => a.team === "enemy").reduce((s, a) => s + a.maxHp, 0));
       won = pPct >= ePct;
     }
 
     this.sfx(won ? "victory" : "defeat");
     this.emitHud();
 
-    // Find MVP
     const playerActors = this.actors.filter((a) => a.team === "player");
     playerActors.sort((a, b) => b.dmgDealt - a.dmgDealt);
     const mvp = playerActors[0] || null;
@@ -768,8 +1016,12 @@ export class BattleController {
       playerTotal: pAll.length,
       enemyAlive: eAll.filter((a) => a.alive).length,
       enemyTotal: eAll.length,
-      playerHpPct: Math.round((pAll.reduce((s, a) => s + Math.max(0, a.hp), 0) / Math.max(1, pAll.reduce((s, a) => s + a.maxHp, 0))) * 100),
-      enemyHpPct: Math.round((eAll.reduce((s, a) => s + Math.max(0, a.hp), 0) / Math.max(1, eAll.reduce((s, a) => s + a.maxHp, 0))) * 100),
+      playerHpPct: Math.round(
+        (pAll.reduce((s, a) => s + Math.max(0, a.hp), 0) / Math.max(1, pAll.reduce((s, a) => s + a.maxHp, 0))) * 100
+      ),
+      enemyHpPct: Math.round(
+        (eAll.reduce((s, a) => s + Math.max(0, a.hp), 0) / Math.max(1, eAll.reduce((s, a) => s + a.maxHp, 0))) * 100
+      ),
     });
   }
 
@@ -815,10 +1067,8 @@ export class BattleController {
       ctx.translate(sx, sy);
     }
 
-    // 1. Background
     if (this.bgImg) {
       ctx.drawImage(this.bgImg, 0, 0, ARENA_W, ARENA_H);
-      // Slight bottom lane readability vignette
       const grad = ctx.createLinearGradient(0, GROUND_TOP - 20, 0, ARENA_H);
       grad.addColorStop(0, "rgba(0,0,0,0)");
       grad.addColorStop(1, "rgba(0,0,0,0.22)");
@@ -829,24 +1079,15 @@ export class BattleController {
       ctx.fillRect(0, 0, ARENA_W, ARENA_H);
     }
 
-    // 2. Sort actors by Y depth (painter's algorithm)
     const sorted = [...this.actors].sort((a, b) => a.y - b.y);
     for (const a of sorted) {
       if (!a.alive && a.deathAnim >= 1) continue;
       this.drawActor(ctx, a);
     }
 
-    // 3. Projectiles
-    for (const p of this.projectiles) {
-      this.drawProjectile(ctx, p);
-    }
+    for (const p of this.projectiles) this.drawProjectile(ctx, p);
+    for (const e of this.effects) this.drawEffect(ctx, e);
 
-    // 4. Effects
-    for (const e of this.effects) {
-      this.drawEffect(ctx, e);
-    }
-
-    // 5. Floating popups
     for (const pop of this.popups) {
       const alpha = Math.max(0, 1 - pop.t / pop.duration);
       ctx.save();
@@ -872,17 +1113,13 @@ export class BattleController {
     const drawY = Math.round(a.y - bob);
 
     ctx.save();
-    if (!a.alive) {
-      ctx.globalAlpha = Math.max(0, 1 - a.deathAnim);
-    }
+    if (!a.alive) ctx.globalAlpha = Math.max(0, 1 - a.deathAnim);
 
-    // Ground shadow
     ctx.fillStyle = a.isBoss ? "rgba(185, 28, 28, 0.45)" : "rgba(0, 0, 0, 0.36)";
     ctx.beginPath();
     ctx.ellipse(a.x, a.y + 2, baseSize * 0.3, 6, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Tier II / III aura ring under feet
     if (a.alive && a.tier >= 2) {
       ctx.strokeStyle = a.tier === 3 ? "#fbbf24" : "#cbd5e1";
       ctx.lineWidth = 2;
@@ -891,20 +1128,13 @@ export class BattleController {
       ctx.stroke();
     }
 
-    // Draw pixel sprite
     if (img) {
       ctx.save();
       ctx.translate(drawX, drawY);
-      // Native player sprites face right (+1), native enemy sprites face left (-1)
       const nativeFacing = a.team === "player" ? 1 : -1;
-      if (a.facing !== nativeFacing) {
-        ctx.scale(-1, 1);
-      }
-      if (a.flashTimer > 0) {
-        ctx.filter = "brightness(2.3) contrast(1.2)";
-      } else if (a.slowTimer > 0) {
-        ctx.filter = "hue-rotate(150deg) saturate(1.4)";
-      }
+      if (a.facing !== nativeFacing) ctx.scale(-1, 1);
+      if (a.flashTimer > 0) ctx.filter = "brightness(2.3) contrast(1.2)";
+      else if (a.slowTimer > 0) ctx.filter = "hue-rotate(150deg) saturate(1.4)";
       ctx.drawImage(img, -baseSize / 2, -baseSize + 6, baseSize, baseSize);
       ctx.restore();
     } else {
@@ -912,7 +1142,6 @@ export class BattleController {
       ctx.fillRect(drawX - 16, drawY - 40, 32, 40);
     }
 
-    // HP & Shield Bar
     if (a.alive) {
       const barW = a.isBoss ? 68 : 42;
       const barH = a.isBoss ? 7 : 5;
@@ -922,7 +1151,8 @@ export class BattleController {
       ctx.fillStyle = "#090d16";
       ctx.fillRect(bx - 1, by - 1, barW + 2, barH + 2);
       const hpRatio = Math.max(0, a.hp / a.maxHp);
-      ctx.fillStyle = a.team === "player" ? (hpRatio > 0.35 ? "#22c55e" : "#facc15") : (a.isBoss ? "#dc2626" : "#ef4444");
+      ctx.fillStyle =
+        a.team === "player" ? (hpRatio > 0.35 ? "#22c55e" : "#facc15") : a.isBoss ? "#dc2626" : "#ef4444";
       ctx.fillRect(bx, by, Math.round(barW * hpRatio), barH);
 
       if (a.shield > 0) {
@@ -931,7 +1161,6 @@ export class BattleController {
         ctx.fillRect(bx, by - 3, Math.max(4, Math.round(barW * shRatio)), 2);
       }
 
-      // Status micro-icons
       if (a.burnTimer > 0) {
         ctx.fillStyle = "#f97316";
         ctx.fillRect(bx + barW + 3, by, 5, 5);
@@ -965,6 +1194,13 @@ export class BattleController {
       ctx.beginPath();
       ctx.moveTo(x - dir * 10, y);
       ctx.lineTo(x + dir * 6, y);
+      ctx.stroke();
+    } else if (p.style === "venom_dart") {
+      ctx.strokeStyle = "#4ade80";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x - dir * 8, y);
+      ctx.lineTo(x + dir * 5, y);
       ctx.stroke();
     } else if (p.style === "fireball" || p.style === "phoenix_bolt") {
       ctx.fillStyle = "#f97316";

@@ -85,6 +85,13 @@ export default async (req, context) => {
       }
 
       const id = crypto.randomUUID();
+      const generalId = ["warlord", "archmage", "shadow"].includes(body?.generalId)
+        ? body.generalId
+        : "warlord";
+      const difficultyId = ["easy", "normal", "hard", "hell"].includes(body?.difficultyId)
+        ? body.difficultyId
+        : "normal";
+
       const entry = {
         id,
         name,
@@ -94,6 +101,8 @@ export default async (req, context) => {
         correct: Math.max(0, Math.min(50, Math.round(correct))),
         wrong: Math.max(0, Math.min(50, Math.round(wrong))),
         roundsWon: Math.max(0, Math.min(10, Math.round(roundsWon))),
+        generalId,
+        difficultyId,
         createdAt: new Date().toISOString(),
       };
 

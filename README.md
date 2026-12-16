@@ -1,11 +1,12 @@
-# CES Command: Pixel Legion v1.1 (S2 CES Units 8 & 9 Revision Game)
+# CES Command: Pixel Legion v2.0 (S2 CES Units 8 & 9 Revision Game)
 
 A 16-bit medieval fantasy pixel-art auto-chess web game built for Hong Kong Secondary 2 (EMI) students revising **Citizenship, Economics and Society (Module 2.4 — Unit 8 & Unit 9)**.
 
-## What's New in v1.1
-- **Extended Question Timers (+17–20%)**: `1★ 24s` / `2★ 30s` / `3★ 35s` / `4★ 45s` / `5★ 54s`.
-- **Persistent HP & Permadeath Survival**: Troops no longer heal between rounds (including Bench reserves), and fallen troops are permanently lost. Surviving troops carry their remaining HP forward — making in-battle healers and **full-HP 3-of-a-kind merges** essential tactical tools!
-- **Reinforced Enemy Waves (+15–20%)**: All 20 enemy archetypes and early Rounds 1–3 have been buffed to create a gripping survival campaign.
+## What's New in v2.0
+- **3 Playable Generals**: Choose **Warlord** (Melee/Tank/Siege buff + 15% Max-HP Battle Shields), **Grand Archmage** (Magic/Ranged buff + periodic Arcane Meteor), or **Shadow Master** (+15% Crit/Speed/Lifesteal + 1 free Draft Reroll per round + First-Strike Ambush).
+- **4 Campaign Difficulties with Score Multipliers**: **Easy (`×0.8`, 0.75× enemies, 4 Hearts, +25% post-battle HP recovery)**, **Normal (`×1.0`)**, **Hard (`×1.35`, 1.25× enemies)**, and **Hell (`×1.8`, 1.5× enemies, 2 Hearts)** — all competing on the Online Top 10 Leaderboard with General & Difficulty badges!
+- **40 Unique 16-bit Pixel Troops** (expanded from 5 → **8 troops per star tier**).
+- **UI & Tactical Upgrades**: Live Army Status strip on the Question Difficulty screen, Drag-and-Drop + Tap Active↔Bench swapping, Roster Sort (`CP`, `Star ★`, `HP %`, `Role`), Visual Frontline/Midline/Backline Formation Preview, and cleanly structured vertical formatting for compound `(i)(ii)(iii)(iv)` multiple-choice questions!
 
 ## Features
 - **200 Curated CES Questions** strictly covering **Unit 8 (Economic Performance of Hong Kong)** and **Unit 9 (Economic Globalisation & Hong Kong)** across 1★–5★ difficulty and 4 question types:

@@ -1,14 +1,24 @@
-// Online Top 10 Leaderboard API Client (Netlify Functions + Blobs) with Local Fallback
+// Online Top 10 Leaderboard API Client (v2.0: Difficulty Score Multipliers + General/Difficulty Badges)
 
 const LOCAL_KEY = "ces_command_local_lb_v1";
 
-export function calculateFinalScore({ armyPower, roundsWon, heartsLeft, correctCount, playTimeSec }) {
+export function calculateFinalScore({
+  armyPower,
+  roundsWon,
+  heartsLeft,
+  correctCount,
+  playTimeSec,
+  difficultyMult = 1.0,
+}) {
   const victoryBonus = roundsWon * 250;
   const heartBonus = heartsLeft * 400;
   const accuracyBonus = correctCount * 60;
   const speedBonus = Math.max(0, 1500 - Math.round(playTimeSec));
-  const totalScore = Math.round(armyPower + victoryBonus + heartBonus + accuracyBonus + speedBonus);
+  const baseScore = Math.round(armyPower + victoryBonus + heartBonus + accuracyBonus + speedBonus);
+  const totalScore = Math.round(baseScore * difficultyMult);
   return {
+    baseScore,
+    difficultyMult,
     totalScore,
     breakdown: {
       armyPower: Math.round(armyPower),
@@ -48,6 +58,8 @@ function saveLocalEntry(payload) {
     correct: Math.round(payload.correct || 0),
     wrong: Math.round(payload.wrong || 0),
     roundsWon: Math.round(payload.roundsWon || 0),
+    generalId: payload.generalId || "warlord",
+    difficultyId: payload.difficultyId || "normal",
     createdAt: new Date().toISOString(),
   };
   arr.push(entry);

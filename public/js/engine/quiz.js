@@ -9,6 +9,31 @@ export const QUESTION_TYPE_LABELS = {
   matching: "MATCHING PAIRS",
 };
 
+// Parse compound MCQ prompts containing (i) ... (ii) ... (iii) ... (iv) ...
+// so they render as a clear structured vertical list instead of a single cramped paragraph.
+export function parseCompoundPrompt(prompt) {
+  const str = String(prompt ?? "");
+  const firstIdx = str.search(/\(\s*i\s*\)/i);
+  if (firstIdx === -1 || !/\(\s*ii\s*\)/i.test(str)) {
+    return { stem: str, statements: [] };
+  }
+  const stem = str.slice(0, firstIdx).trim();
+  const rest = str.slice(firstIdx);
+  const matches = [...rest.matchAll(/\(\s*(iv|iii|ii|i|v)\s*\)/gi)];
+  if (matches.length < 2) {
+    return { stem: str, statements: [] };
+  }
+  const statements = matches.map((m, idx) => {
+    const start = m.index + m[0].length;
+    const end = idx + 1 < matches.length ? matches[idx + 1].index : rest.length;
+    return {
+      label: `(${m[1].toLowerCase()})`,
+      text: rest.slice(start, end).trim(),
+    };
+  });
+  return { stem, statements };
+}
+
 export function normalizeText(str) {
   return String(str ?? "")
     .trim()

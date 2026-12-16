@@ -178,8 +178,9 @@ export const ROUNDS = [
   },
 ];
 
-export function getRoundEnemyCP(roundNum) {
+export function getRoundEnemyCP(roundNum, enemyMult = 1.0) {
   const r = ROUNDS[roundNum - 1];
   if (!r) return 0;
-  return r.wave.reduce((sum, id) => sum + (ENEMIES[id]?.cp || 0), 0);
+  const base = r.wave.reduce((sum, id) => sum + (ENEMIES[id]?.cp || 0), 0);
+  return Math.round(base * enemyMult);
 }

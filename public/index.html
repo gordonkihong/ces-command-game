@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>CES Command — S2 Pixel Auto-Chess Revision</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Persistent Top HUD -->
+    <header id="top-hud" class="top-hud hidden" aria-label="Game status bar">
+      <div class="hud-left">
+        <span id="hud-name" class="hud-chip hud-general">General</span>
+        <span id="hud-hearts" class="hud-chip hud-hearts" aria-label="General hearts"></span>
+        <span id="hud-round" class="hud-chip hud-round">R1/10</span>
+      </div>
+      <div class="hud-mid">
+        <span id="hud-cp" class="hud-chip hud-cp">CP 0</span>
+        <span id="hud-score-stats" class="hud-chip">0✓ / 0✗</span>
+        <span id="hud-timer" class="hud-chip hud-clock">00:00</span>
+      </div>
+      <div class="hud-right">
+        <button id="btn-codex-hud" class="px-btn px-btn-sm px-btn-ghost" type="button" title="View all 25 troops">CODEX</button>
+        <button id="btn-mute" class="px-btn px-btn-sm px-btn-ghost" type="button" aria-label="Toggle sound">SFX ON</button>
+      </div>
+    </header>
+
+    <!-- Main Dynamic Stage Container -->
+    <main id="stage" class="stage"></main>
+
+    <!-- Troop Codex Native Dialog -->
+    <dialog id="codex-dialog" class="pixel-dialog" aria-labelledby="codex-title">
+      <div class="dialog-header">
+        <h2 id="codex-title" class="pixel-font">ROYAL TROOP CODEX (25 UNITS)</h2>
+        <button id="btn-close-codex" class="px-btn px-btn-sm px-btn-danger" type="button">CLOSE</button>
+      </div>
+      <div id="codex-tabs" class="codex-tabs"></div>
+      <div id="codex-grid" class="codex-grid"></div>
+    </dialog>
+
+    <!-- Toast Banner (Auto-Merge / Alerts) -->
+    <div id="toast-layer" class="toast-layer" aria-live="polite"></div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

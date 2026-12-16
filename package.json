@@ -1,0 +1,10 @@
+{
+  "name": "ces-command",
+  "version": "1.0.0",
+  "private": true,
+  "description": "S2 Citizenship, Economics and Society (Units 8 & 9) 16-bit Pixel Auto-Chess Revision Game",
+  "type": "module",
+  "dependencies": {
+    "@netlify/blobs": "^8.1.0"
+  }
+}
